@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parent.parent
 ASSETS, DATA = ROOT / "assets", ROOT / "data"
 FONT = "ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace"
 THEMES = {
-    "dark": dict(bg="#0f1218", bar="#1b202b", fg="#dde1ea", dim="#7f899c", line="#39414f",
+    "dark": dict(bg="#161b22", bar="#262c36", fg="#dde1ea", dim="#8b95a7", line="#444c59",
                  red="#ff4b55", amb="#ffb454", blu="#6cc4ff", grn="#a5d86a"),
     "light": dict(bg="#f7f8fa", bar="#e7eaf0", fg="#1f2533", dim="#5f697c", line="#b9c0cd",
                   red="#d3202f", amb="#9a5200", blu="#0b62b8", grn="#2f7a2c"),
@@ -65,7 +65,8 @@ def window(t, w, h, bar, title, desc, css, body):
 <g clip-path="url(#win)"><rect width="{w}" height="{h}" fill="{t['bg']}"/><rect width="{w}" height="36" fill="{t['bar']}"/>
 <circle cx="22" cy="18" r="6" fill="{t['red']}"/><circle cx="42" cy="18" r="6" fill="{t['amb']}"/><circle cx="62" cy="18" r="6" fill="{t['grn']}"/>
 <text x="{w / 2}" y="23" text-anchor="middle" fill="{t['dim']}" font-size="13">{escape(bar)}</text>
-{body}</g></svg>
+{body}</g>
+<rect x="1" y="1" width="{w - 2}" height="{h - 2}" rx="11" fill="none" stroke="{t['line']}" stroke-width="2"/></svg>
 '''
 
 
@@ -84,7 +85,7 @@ def uptime(created):
 
 
 def hero(t, stats, dark):
-    W, H, fs, cw = 980, 592, 14.2, 8.5
+    W, H, fs, cw = 980, 566, 14.2, 8.5
     ix, cols = 440, 60
     css = '''
 .wipe{transform-box:fill-box;transform-origin:100% 50%;transform:scaleX(0);animation:wipe both}
@@ -103,7 +104,7 @@ def hero(t, stats, dark):
           f'style="animation-delay:.3s;animation-duration:.7s;animation-timing-function:steps({len(cmd)})"/>')
 
     # portrait: red dots behind, brightness ramp in front (inverted for light mode)
-    pcw, lh, top = 4.36, 9.4, 94
+    pcw, lh, top = 4.36, 9.2, 94
     ramp = "  .:-=+*%@" if dark else "@%#*+=:.  "
     for i, row in enumerate((ROOT / "scripts/portrait.txt").read_text().split()):
         out = ""
@@ -126,7 +127,7 @@ def hero(t, stats, dark):
             b += f'<g class="px" fill="{t["red"] if i < 5 else t["fg"]}" style="animation-delay:{1.2 + (i * 6 + c) * .018:.2f}s">{r}</g>'
         x += cell * 6
 
-    y, d = 176, 2.3
+    y, d = 174, 2.3
     def pair(col, width, k, v, color="fg"):
         dots = "." * (width - len(k) - len(v) - 2)
         px = ix + col * cw
@@ -134,21 +135,21 @@ def hero(t, stats, dark):
                 + text(px + (width - len(v)) * cw, y, v, t[color], fs, cw))
     for row in INFO:
         if row is None:
-            y += 12
+            y += 9
             continue
         k, v = row
         b += show(d, pair(0, cols, k, v or uptime(stats["created"])))
-        y, d = y + 21, d + .09
-    y += 12
+        y, d = y + 20, d + .09
+    y += 10
     b += show(d, text(ix, y, "github, last 12 months", t["dim"], fs, cw)
               + f'<line x1="{ix + 23 * cw}" x2="{ix + cols * cw}" y1="{y - 5}" y2="{y - 5}" stroke="{t["line"]}"/>')
     n = lambda k: f"{stats[k]:,}"
     for left, right in ((("contributions", n("contributions"), "grn"), ("commits", n("commits"), "grn")),
                         (("merged PRs, all time", n("prs"), "blu"), ("followers", n("followers"), "blu"))):
-        y, d = y + 21, d + .09
+        y, d = y + 20, d + .09
         b += show(d, pair(0, 29, *left) + pair(31, 29, *right))
 
-    y = 564
+    y = 544
     b += text(28, y, "~ $", t["grn"], fs, cw)
     for i, p in enumerate(PHRASES):
         s = f'style="animation-delay:{i * 5}s"'
