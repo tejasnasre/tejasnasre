@@ -21,3 +21,14 @@
     <img src="./assets/snake-light.svg" width="100%" alt="A snake playing itself on my GitHub contribution graph, eating every day I contributed.">
   </picture>
 </p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./assets/analytics-dark.svg">
+    <img src="./assets/analytics-light.svg" width="100%" alt="GitHub analytics for the last year: longest streak, active days, best day, busiest weekday, contributions per month and top languages.">
+  </picture>
+</p>
+
+<p align="center">
+  <img src="https://komarev.com/ghpvc/?username=tejasnasre&style=flat-square&color=ff4b55&label=profile+views" alt="Profile view counter">
+</p>

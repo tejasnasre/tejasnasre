@@ -5,7 +5,7 @@
 """
 import json, re, subprocess, sys
 from collections import deque
-from datetime import date
+from datetime import date, timedelta
 from html import escape
 from pathlib import Path
 
@@ -145,7 +145,7 @@ def hero(t, stats, dark):
               + f'<line x1="{ix + 23 * cw}" x2="{ix + cols * cw}" y1="{y - 5}" y2="{y - 5}" stroke="{t["line"]}"/>')
     n = lambda k: f"{stats[k]:,}"
     for left, right in ((("contributions", n("contributions"), "grn"), ("commits", n("commits"), "grn")),
-                        (("merged PRs, all time", n("prs"), "blu"), ("followers", n("followers"), "blu"))):
+                        (("public repos", n("repos"), "blu"), ("followers", n("followers"), "blu"))):
         y, d = y + 20, d + .09
         b += show(d, pair(0, 29, *left) + pair(31, 29, *right))
 
@@ -256,6 +256,69 @@ def snake(t, stats, dark):
                   f"A snake eats every day with contributions, {points:,} in total.", css, b)
 
 
+# ---------- analytics ----------
+def analytics(t, stats):
+    W, H, fs, cw = 980, 336, 14.2, 8.5
+    start = date.fromisoformat(stats["start"])
+    days = sorted((start + timedelta(days=c * 7 + r), d[0]) for c, week in enumerate(stats["days"]) for r, d in week)
+    months, weekdays, streak, longest = {}, [0] * 7, 0, 0
+    for day, count in days:
+        months[day.year, day.month] = months.get((day.year, day.month), 0) + count
+        weekdays[day.weekday()] += count
+        streak = streak + 1 if count else 0
+        longest = max(longest, streak)
+    best = max(days, key=lambda d: d[1])
+    names = "Monday Tuesday Wednesday Thursday Friday Saturday Sunday".split()
+    tiles = [(f"{longest} days", "longest streak"), (f"{sum(1 for d in days if d[1])} of {len(days)}", "active days"),
+             (f"{best[1]} on {best[0]:%b} {best[0].day}", "best day"), (names[weekdays.index(max(weekdays))], "busiest weekday")]
+    css = '''
+.col{transform-box:fill-box;transform-origin:50% 100%;animation:col .7s cubic-bezier(.2,.8,.2,1) both}@keyframes col{from{transform:scaleY(0)}to{transform:none}}
+.row{transform-box:fill-box;transform-origin:0 50%;animation:row .7s cubic-bezier(.2,.8,.2,1) both}@keyframes row{from{transform:scaleX(0)}to{transform:none}}
+'''
+    b = text(28, 66, "~ $", t["grn"], fs, cw) + text(28 + 4 * cw, 66, "./analytics --no-cookies", t["fg"], fs, cw)
+    for i, (value, label) in enumerate(tiles):
+        b += show(.2 + i * .12, text(28 + i * 236, 108, value, t["fg"], 22, 13.2) + text(28 + i * 236, 130, label, t["dim"], 13, 7.8))
+
+    # contributions per month, last 12 calendar months
+    left, right, top, base = 64, 540, 196, 290
+    b += text(28, 172, "contributions per month", t["dim"], 13, 7.8)
+    data = sorted(months.items())[-12:]
+    peak = max(v for _, v in data) or 1
+    step = next(s for s in (1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2500, 10**9) if s * 2 >= peak)
+    scale = (base - top) / max(peak, step)
+    for tick in (0, step, 2 * step):
+        if tick * scale <= base - top:
+            y = base - tick * scale
+            b += f'<line x1="{left}" x2="{right}" y1="{y:.1f}" y2="{y:.1f}" stroke="{t["line"]}" stroke-width="1"/>'
+            b += text(left - 8 - len(str(tick)) * 7.2, y + 4, str(tick), t["dim"], 12, 7.2)
+    slot, top_i = (right - left) / 12, max(range(len(data)), key=lambda i: data[i][1])
+    for i, ((year, month), v) in enumerate(data):
+        x, h = left + i * slot + (slot - 22) / 2, v * scale
+        k = min(4, h)
+        if v:
+            b += (f'<path class="col" style="animation-delay:{.4 + i * .05:.2f}s" fill="{t["blu"]}" d="M{x:.1f} {base}V{base - h + k:.1f}'
+                  f'q0 -{k:.1f} {k:.1f} -{k:.1f}h{22 - 2 * k:.1f}q{k:.1f} 0 {k:.1f} {k:.1f}V{base}z"/>')
+        if i in (top_i, len(data) - 1):
+            b += show(1.1, text(x + 11 - len(str(v)) * 3.6, base - h - 6, str(v), t["fg"], 12, 7.2))
+        b += text(x + 11 - 10.8, base + 18, f"{date(year, month, 1):%b}", t["dim"], 12, 7.2)
+
+    # languages: each repo counts equally, so one repo full of build output can't dominate
+    x0 = 590
+    b += text(x0, 172, "languages, average share per public repo", t["dim"], 13, 7.8)
+    for i, (name, share) in enumerate(stats["languages"]):
+        y = 206 + i * 28
+        width = max(2, share / stats["languages"][0][1] * 208)
+        k = min(4, width / 2)
+        b += text(x0, y, name, t["fg"], 13, 7.8)
+        b += (f'<path class="row" style="animation-delay:{.6 + i * .1:.1f}s" fill="{t["blu"]}" d="M{x0 + 100} {y - 11}h{width - k:.1f}'
+              f'q{k:.1f} 0 {k:.1f} {k:.1f}v{14 - 2 * k:.1f}q0 {k:.1f} -{k:.1f} {k:.1f}h-{width - k:.1f}z"/>')
+        b += text(x0 + 100 + width + 8, y, f"{share:.0f}%", t["fg"], 13, 7.8)
+    desc = ("; ".join(f"{label}: {value}" for value, label in tiles) + ". Contributions per month: "
+            + ", ".join(f"{date(y, m, 1):%b} {v}" for (y, m), v in data) + ". Languages: "
+            + ", ".join(f"{n} {s:.0f}%" for n, s in stats["languages"]) + ".")
+    return window(t, W, H, "analytics", "GitHub analytics for the last year", desc, css, b)
+
+
 # ---------- commands ----------
 def load(name):
     return json.loads((DATA / name).read_text())
@@ -274,20 +337,32 @@ def cmd_render():
     ASSETS.mkdir(exist_ok=True)
     stats = load("stats.json")
     for name, t in THEMES.items():
-        for kind, svg in (("hero", hero(t, stats, name == "dark")), ("snake", snake(t, stats, name == "dark"))):
+        for kind, svg in (("hero", hero(t, stats, name == "dark")), ("snake", snake(t, stats, name == "dark")), ("analytics", analytics(t, stats))):
             (ASSETS / f"{kind}-{name}.svg").write_text(svg)
 
 
 def cmd_stats():
-    q = '''query($u:String!){user(login:$u){createdAt followers{totalCount} pullRequests(states:MERGED){totalCount}
+    q = '''query($u:String!){user(login:$u){createdAt followers{totalCount}
+      all:repositories(ownerAffiliations:OWNER,privacy:PUBLIC){totalCount}
+      own:repositories(ownerAffiliations:OWNER,privacy:PUBLIC,isFork:false,first:100){nodes{name
+        languages(first:20,orderBy:{field:SIZE,direction:DESC}){totalSize edges{size node{name}}}}}
       contributionsCollection{totalCommitContributions contributionCalendar{totalContributions
-      weeks{contributionDays{weekday contributionCount contributionLevel}}}}}}'''
+      weeks{contributionDays{date weekday contributionCount contributionLevel}}}}}}'''
     u = json.loads(gh("api", "graphql", "-f", "query=" + q, "-f", "u=" + USER))["data"]["user"]
     c = u["contributionsCollection"]
     level = ["NONE", "FIRST_QUARTILE", "SECOND_QUARTILE", "THIRD_QUARTILE", "FOURTH_QUARTILE"].index
+    first = c["contributionCalendar"]["weeks"][-COLS:][0]["contributionDays"][0]
+    start = date.fromisoformat(first["date"]) - timedelta(days=first["weekday"])  # the Sunday of the first column
+    repos = [r["languages"] for r in u["own"]["nodes"] if r["name"].lower() != USER and r["languages"]["totalSize"]]
+    shares = {}
+    for repo in repos:
+        for e in repo["edges"]:
+            shares[e["node"]["name"]] = shares.get(e["node"]["name"], 0) + e["size"] / repo["totalSize"] / len(repos) * 100
+    languages = [[n, round(s, 1)] for n, s in sorted(shares.items(), key=lambda s: -s[1])[:4]]
     days = [[[d["weekday"], [d["contributionCount"], level(d["contributionLevel"])]] for d in w["contributionDays"]]
             for w in c["contributionCalendar"]["weeks"]][-COLS:]
-    save("stats.json", dict(created=u["createdAt"][:10], followers=u["followers"]["totalCount"], prs=u["pullRequests"]["totalCount"],
+    save("stats.json", dict(created=u["createdAt"][:10], followers=u["followers"]["totalCount"], repos=u["all"]["totalCount"],
+                            start=start.isoformat(), languages=languages,
                             commits=c["totalCommitContributions"], contributions=c["contributionCalendar"]["totalContributions"], days=days))
 
 
